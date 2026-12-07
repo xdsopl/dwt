@@ -158,6 +158,13 @@ int main(int argc, char **argv)
 		ycocg_from_rgb(image);
 	int *temp = malloc(sizeof(int) * channels * total);
 	int *buffer = malloc(sizeof(int) * channels * total);
+	if (!temp || !buffer) {
+		fprintf(stderr, "could not allocate memory\n");
+		free(temp);
+		free(buffer);
+		delete_image(image);
+		return 1;
+	}
 	transformation(temp, image->buffer, min_len, width, height, 1, 1, width * channels, channels);
 	linearization(buffer, temp, widths, heights, lengths, levels, channels);
 	delete_image(image);
@@ -166,8 +173,10 @@ int main(int argc, char **argv)
 	for (int chan = 0; chan < channels; ++chan)
 		planes[chan] = process(buffer + chan * total + pixels[0], total - pixels[0]);
 	struct bytes_writer *bytes = bytes_writer(argv[2], capacity);
-	if (!bytes)
+	if (!bytes) {
+		free(buffer);
 		return 1;
+	}
 	put_byte(bytes, 'W');
 	put_byte(bytes, color ? '6' : '5');
 	write_bytes(bytes, width - 1, 2);
@@ -228,8 +237,8 @@ end:
 	int cnt = bits_count(bits);
 	close_bits_writer(bits);
 	int kib = (bytes_count(bytes) + 512) / 1024;
-	close_bytes_writer(bytes);
+	int err = close_bytes_writer(bytes);
 	fprintf(stderr, "%d bits (%d KiB) encoded\n", cnt, kib);
-	return 0;
+	return err;
 }
 

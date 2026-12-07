@@ -19,6 +19,7 @@ struct bytes_writer {
 	char *name;
 	int cnt;
 	int cap;
+	int err;
 };
 
 struct bytes_reader *bytes_reader(char *name)
@@ -52,6 +53,7 @@ struct bytes_writer *bytes_writer(char *name, int capacity)
 	bytes->name = name;
 	bytes->cnt = 0;
 	bytes->cap = capacity;
+	bytes->err = 0;
 	return bytes;
 }
 
@@ -66,10 +68,15 @@ void close_bytes_reader(struct bytes_reader *bytes)
 	free(bytes);
 }
 
-void close_bytes_writer(struct bytes_writer *bytes)
+int close_bytes_writer(struct bytes_writer *bytes)
 {
-	fclose(bytes->file);
+	int err = bytes->err;
+	if (fclose(bytes->file) && !err) {
+		fprintf(stderr, "could not write to file \"%s\"\n", bytes->name);
+		err = 1;
+	}
 	free(bytes);
+	return err;
 }
 
 int put_byte(struct bytes_writer *bytes, int b)
@@ -78,6 +85,7 @@ int put_byte(struct bytes_writer *bytes, int b)
 		return -2;
 	if (EOF == fputc(b & 255, bytes->file)) {
 		fprintf(stderr, "could not write to file \"%s\"\n", bytes->name);
+		bytes->err = 1;
 		return -1;
 	}
 	bytes->cnt += 1;
