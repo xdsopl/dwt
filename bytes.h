@@ -6,8 +6,7 @@ Copyright 2024 Ahmet Inan <xdsopl@gmail.com>
 
 #pragma once
 
-#include <stdlib.h>
-#include <stdio.h>
+#include "libc.h"
 
 struct bytes_reader {
 	const unsigned char *data;
@@ -81,7 +80,7 @@ int put_byte(struct bytes_writer *bytes, int b)
 			size = bytes->cap;
 		unsigned char *data = realloc(bytes->data, size);
 		if (!data) {
-			fprintf(stderr, "could not allocate memory\n");
+			message("could not allocate memory\n");
 			bytes->err = 1;
 			return -1;
 		}
@@ -105,7 +104,7 @@ int write_bytes(struct bytes_writer *bytes, int b, int n)
 int get_byte(struct bytes_reader *bytes)
 {
 	if (bytes->pos >= bytes->size) {
-		fprintf(stderr, "reached end of data\n");
+		message("reached end of data\n");
 		return -1;
 	}
 	return bytes->data[bytes->pos++];

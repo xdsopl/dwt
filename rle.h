@@ -42,14 +42,14 @@ int rle_flush(struct rle_writer *rle)
 void delete_rle_reader(struct rle_reader *rle)
 {
 	if (rle->cnt > 1)
-		fprintf(stderr, "%d zeros not read.\n", rle->cnt);
+		message("%d zeros not read.\n", rle->cnt);
 	free(rle);
 }
 
 void delete_rle_writer(struct rle_writer *rle)
 {
 	if (rle->cnt > 0)
-		fprintf(stderr, "forgot to flush counter for %d zeros.\n", rle->cnt);
+		message("forgot to flush counter for %d zeros.\n", rle->cnt);
 	free(rle);
 }
 

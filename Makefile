@@ -1,5 +1,10 @@
 CFLAGS = -std=c99 -W -Wall -O3 -ffast-math
 # CFLAGS += -g -fsanitize=address
+WASM_CC = clang
+WASM_CFLAGS = --target=wasm32 -std=c99 -W -Wall -O3 -ffreestanding -nostdlib -mbulk-memory
+WASM_LDFLAGS = -Wl,--no-entry -Wl,--max-memory=4294967296 -Wl,-z,stack-size=1048576
+
+.PHONY: all test check wasm clean
 
 all: encode decode
 
@@ -18,9 +23,14 @@ check: encode decode
 	rm -f check.dwt check.pnm check.ref
 	@echo "all checks passed"
 
+wasm: dwt.wasm
+
+dwt.wasm: wasm.c *.h
+	$(WASM_CC) $(WASM_CFLAGS) $(WASM_LDFLAGS) $< -o $@
+
 %: %.c *.h
 	$(CC) $(CFLAGS) $< -o $@
 
 clean:
-	rm -f encode decode check.dwt check.pnm check.ref
+	rm -f encode decode dwt.wasm check.dwt check.pnm check.ref
 

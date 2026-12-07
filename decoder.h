@@ -146,13 +146,13 @@ struct image *dwt_decode(const unsigned char *data, int size, int pixels_max)
 {
 	struct bytes_reader *bytes = bytes_reader(data, size);
 	if (!bytes) {
-		fprintf(stderr, "could not allocate memory\n");
+		message("could not allocate memory\n");
 		return 0;
 	}
 	int letter = get_byte(bytes);
 	int number = get_byte(bytes);
 	if (letter != 'W' || (number != '5' && number != '6')) {
-		fprintf(stderr, "not a dwt file\n");
+		message("not a dwt file\n");
 		close_bytes_reader(bytes);
 		return 0;
 	}
@@ -166,7 +166,7 @@ struct image *dwt_decode(const unsigned char *data, int size, int pixels_max)
 	++height;
 	int min_len = 8, max_len = 16384;
 	if (width < min_len || height < min_len || width > max_len || height > max_len) {
-		fprintf(stderr, "image size %dx%d not between %dx%d and %dx%d\n", width, height, min_len, min_len, max_len, max_len);
+		message("image size %dx%d not between %dx%d and %dx%d\n", width, height, min_len, min_len, max_len, max_len);
 		close_bytes_reader(bytes);
 		return 0;
 	}
@@ -187,7 +187,7 @@ struct image *dwt_decode(const unsigned char *data, int size, int pixels_max)
 	int planes[3], missing[3 * 16];
 	for (int chan = 0; chan < channels; ++chan) {
 		if (!(buffers[chan] = calloc(total, sizeof(int)))) {
-			fprintf(stderr, "could not allocate memory\n");
+			message("could not allocate memory\n");
 			goto fail;
 		}
 	}
@@ -271,7 +271,7 @@ end:
 	struct image *image = new_image(width, height, channels);
 	int *temp = malloc(sizeof(int) * channels * total);
 	if (!image || !temp) {
-		fprintf(stderr, "could not allocate memory\n");
+		message("could not allocate memory\n");
 		free(temp);
 		if (image)
 			delete_image(image);

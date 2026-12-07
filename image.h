@@ -6,8 +6,7 @@ Copyright 2014 Ahmet Inan <xdsopl@gmail.com>
 
 #pragma once
 
-#include <stdlib.h>
-#include <assert.h>
+#include "libc.h"
 
 struct image {
 	int *buffer;

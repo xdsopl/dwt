@@ -143,7 +143,7 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 	int height = image->height;
 	int min_len = 8, max_len = 16384;
 	if (width < min_len || height < min_len || width > max_len || height > max_len) {
-		fprintf(stderr, "image size %dx%d not between %dx%d and %dx%d\n", width, height, min_len, min_len, max_len, max_len);
+		message("image size %dx%d not between %dx%d and %dx%d\n", width, height, min_len, min_len, max_len, max_len);
 		return -1;
 	}
 	int total = width * height;
@@ -156,7 +156,7 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 	int *temp = malloc(sizeof(int) * channels * total);
 	int *buffer = malloc(sizeof(int) * channels * total);
 	if (!temp || !buffer) {
-		fprintf(stderr, "could not allocate memory\n");
+		message("could not allocate memory\n");
 		free(temp);
 		free(buffer);
 		return -1;
@@ -169,7 +169,7 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 		planes[chan] = to_sign_magnitude(buffer + chan * total + pixels[0], total - pixels[0]);
 	struct bytes_writer *bytes = bytes_writer(capacity);
 	if (!bytes) {
-		fprintf(stderr, "could not allocate memory\n");
+		message("could not allocate memory\n");
 		free(buffer);
 		return -1;
 	}
@@ -180,11 +180,11 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 	struct bits_writer *bits = bits_writer(bytes);
 	struct vli_writer *vli = vli_writer(bits);
 	int meta_data = bits_count(bits);
-	fprintf(stderr, "%d bits for meta data\n", meta_data);
+	message("%d bits for meta data\n", meta_data);
 	for (int chan = 0; chan < channels; ++chan)
 		encode_root(vli, buffer + chan * total, pixels[0]);
 	int root_image = bits_count(bits);
-	fprintf(stderr, "%d bits for root image\n", root_image - meta_data);
+	message("%d bits for root image\n", root_image - meta_data);
 	for (int chan = 0; chan < channels; ++chan)
 		put_vli(vli, planes[chan]);
 	int planes_max = 0;
@@ -235,7 +235,7 @@ end:
 	int kib = (bytes_count(bytes) + 512) / 1024;
 	int size = close_bytes_writer(bytes, output);
 	if (size >= 0)
-		fprintf(stderr, "%d bits (%d KiB) encoded\n", cnt, kib);
+		message("%d bits (%d KiB) encoded\n", cnt, kib);
 	return size;
 }
 

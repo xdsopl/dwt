@@ -1,6 +1,7 @@
 encode
 decode
 *.dwt
+*.wasm
 *.jpg
 *.jxl
 *.pgm
