@@ -2,6 +2,12 @@
 
 Quick start:
 
+Build and run the self test:
+
+```
+make check
+```
+
 Encode the [smpte.pnm](smpte.pnm) [PNM](https://en.wikipedia.org/wiki/Netpbm) picture file into ```encoded.dwt```:
 
 ```
