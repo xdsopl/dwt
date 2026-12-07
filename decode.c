@@ -159,8 +159,9 @@ int main(int argc, char **argv)
 	}
 	++width;
 	++height;
-	int min_len = 8;
-	if (width < min_len || height < min_len) {
+	int min_len = 8, max_len = 16384;
+	if (width < min_len || height < min_len || width > max_len || height > max_len) {
+		fprintf(stderr, "image size %dx%d not between %dx%d and %dx%d\n", width, height, min_len, min_len, max_len, max_len);
 		close_bytes_reader(bytes);
 		return 1;
 	}

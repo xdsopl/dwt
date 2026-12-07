@@ -136,13 +136,16 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	struct image *image = read_pnm(argv[1]);
-	if (!image || image->width > 65536 || image->height > 65536)
+	if (!image)
 		return 1;
 	int width = image->width;
 	int height = image->height;
-	int min_len = 8;
-	if (width < min_len || height < min_len)
+	int min_len = 8, max_len = 16384;
+	if (width < min_len || height < min_len || width > max_len || height > max_len) {
+		fprintf(stderr, "image size %dx%d not between %dx%d and %dx%d\n", width, height, min_len, min_len, max_len, max_len);
+		delete_image(image);
 		return 1;
+	}
 	int total = width * height;
 	int lengths[16], pixels[16], widths[16], heights[16];
 	int levels = compute_lengths(lengths, pixels, widths, heights, width, height, min_len);
