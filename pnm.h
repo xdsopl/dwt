@@ -9,6 +9,7 @@ Copyright 2014 Ahmet Inan <xdsopl@gmail.com>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+#include <limits.h>
 #include "image.h"
 
 struct image *read_pnm(const char *name)
@@ -42,18 +43,18 @@ struct image *read_pnm(const char *name)
 		while ((c < '0') || ('9' < c))
 			if (EOF == (c = fgetc(file)))
 				goto eof;
-		char str[16];
-		for (int n = 0; n < 16; n++) {
-			if (('0' <= c) && (c <= '9') && n < 15) {
-				str[n] = c;
-				if (EOF == (c = fgetc(file)))
-					goto eof;
-			} else {
-				str[n] = 0;
-				break;
+		int value = 0;
+		while (('0' <= c) && (c <= '9')) {
+			if (value > (INT_MAX - 9) / 10) {
+				fprintf(stderr, "number too large in \"%s\".\n", fname);
+				fclose(file);
+				return 0;
 			}
+			value = 10 * value + c - '0';
+			if (EOF == (c = fgetc(file)))
+				goto eof;
 		}
-		integer[i] = atoi(str);
+		integer[i] = value;
 	}
 	if (!(integer[0] && integer[1] && integer[2])) {
 		fprintf(stderr, "could not read image file \"%s\".\n", fname);
@@ -61,7 +62,12 @@ struct image *read_pnm(const char *name)
 		return 0;
 	}
 	if (integer[2] != 255) {
-		fprintf(stderr, "cant read \"%s\", only 8 bit per channel SRGB supported at the moment.\n", fname);
+		fprintf(stderr, "can't read \"%s\", only 8 bit per channel SRGB supported at the moment.\n", fname);
+		fclose(file);
+		return 0;
+	}
+	if (integer[0] > INT_MAX / integer[1] / channels) {
+		fprintf(stderr, "image \"%s\" too large.\n", fname);
 		fclose(file);
 		return 0;
 	}
@@ -82,7 +88,8 @@ struct image *read_pnm(const char *name)
 eof:
 	fprintf(stderr, "EOF while reading from \"%s\".\n", fname);
 	fclose(file);
-	delete_image(image);
+	if (image)
+		delete_image(image);
 	return 0;
 }
 
@@ -104,7 +111,7 @@ int write_pnm(const char *name, struct image *image)
 		return 0;
 	}
 	int number = channels == 1 ? 5 : 6;
-	if (!fprintf(file, "P%d %d %d 255\n", number, image->width, image->height)) {
+	if (fprintf(file, "P%d %d %d 255\n", number, image->width, image->height) < 0) {
 		fprintf(stderr, "could not write to file \"%s\".\n", fname);
 		fclose(file);
 		return 0;
@@ -113,7 +120,10 @@ int write_pnm(const char *name, struct image *image)
 		if (EOF == fputc(clamp_pnm(image->buffer[i], 0, 255), file))
 			goto eof;
 	}
-	fclose(file);
+	if (fclose(file)) {
+		fprintf(stderr, "could not write to file \"%s\".\n", fname);
+		return 0;
+	}
 	return 1;
 eof:
 	fprintf(stderr, "EOF while writing to \"%s\".\n", fname);
