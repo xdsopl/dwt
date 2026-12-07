@@ -26,7 +26,7 @@ View the ```decoded.pnm``` picture file in [feh](https://feh.finalrewind.org/):
 feh decoded.pnm
 ```
 
-Image width and height must be between ```8``` and ```16384``` pixels.
+Image width and height must be between ```8``` and ```16384``` pixels, with at most ```33554432``` (2^25) pixels in total, for example ```8192``` x ```4096```.
 
 ### Limited Storage Capacity: Bitstream Truncation
 

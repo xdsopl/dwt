@@ -141,11 +141,9 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 {
 	int width = image->width;
 	int height = image->height;
-	int min_len = 8, max_len = 16384;
-	if (width < min_len || height < min_len || width > max_len || height > max_len) {
-		message("image size %dx%d not between %dx%d and %dx%d\n", width, height, min_len, min_len, max_len, max_len);
+	if (!valid_size(width, height))
 		return -1;
-	}
+	int min_len = 8;
 	int total = width * height;
 	int lengths[16], pixels[16], widths[16], heights[16];
 	int levels = compute_lengths(lengths, pixels, widths, heights, width, height, min_len);

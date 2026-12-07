@@ -164,12 +164,11 @@ struct image *dwt_decode(const unsigned char *data, int size, int pixels_max)
 	}
 	++width;
 	++height;
-	int min_len = 8, max_len = 16384;
-	if (width < min_len || height < min_len || width > max_len || height > max_len) {
-		message("image size %dx%d not between %dx%d and %dx%d\n", width, height, min_len, min_len, max_len, max_len);
+	if (!valid_size(width, height)) {
 		close_bytes_reader(bytes);
 		return 0;
 	}
+	int min_len = 8;
 	struct bits_reader *bits = bits_reader(bytes);
 	struct vli_reader *vli = vli_reader(bits);
 	int lengths[16], pixels[16], widths[16], heights[16];

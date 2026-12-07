@@ -6,6 +6,22 @@ Copyright 2021 Ahmet Inan <xdsopl@gmail.com>
 
 #pragma once
 
+#include "libc.h"
+
+int valid_size(int width, int height)
+{
+	int min_len = 8, max_len = 16384, max_pixels = 1 << 25;
+	if (width < min_len || height < min_len || width > max_len || height > max_len) {
+		message("image size %dx%d not between %dx%d and %dx%d\n", width, height, min_len, min_len, max_len, max_len);
+		return 0;
+	}
+	if (width * height > max_pixels) {
+		message("image size %dx%d exceeds %d pixels\n", width, height, max_pixels);
+		return 0;
+	}
+	return 1;
+}
+
 int ilog2(int x)
 {
 	int l = -1;

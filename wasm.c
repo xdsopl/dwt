@@ -198,7 +198,7 @@ EXPORT(encode)
 unsigned char *encode(const unsigned char *pixels, int width, int height, int channels, int capacity)
 {
 	result_size = 0;
-	if ((channels != 1 && channels != 3 && channels != 4) || width < 1 || height < 1 || width > 16384 || height > 16384)
+	if ((channels != 1 && channels != 3 && channels != 4) || !valid_size(width, height))
 		return 0;
 	int chans = channels == 1 ? 1 : 3;
 	struct image *image = new_image(width, height, chans);
