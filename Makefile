@@ -12,14 +12,17 @@ test: encode decode
 	./encode input.pnm - | ./decode - output.pnm
 	compare -verbose -metric PSNR input.pnm output.pnm /dev/null ; true
 
-check: encode decode
+check: encode decode dwt.wasm
 	./encode smpte.pnm check.dwt
 	./decode check.dwt check.pnm
 	tail -c 230400 smpte.pnm > check.ref
 	tail -c 230400 check.pnm | cmp check.ref -
+	node check.mjs smpte.pnm check.dwt check.pnm 0 -1
 	./encode smpte.pnm check.dwt 4096
 	./decode check.dwt check.pnm
+	node check.mjs smpte.pnm check.dwt check.pnm 4096 -1
 	./decode check.dwt check.pnm 4800
+	node check.mjs smpte.pnm check.dwt check.pnm 4096 4800
 	rm -f check.dwt check.pnm check.ref
 	@echo "all checks passed"
 

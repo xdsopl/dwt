@@ -36,6 +36,25 @@ Allocate a maximum of ```65536``` bytes of space for compression. If necessary, 
 ./encode smpte.pnm encoded.dwt 65536
 ```
 
+### WebAssembly
+
+Build ```dwt.wasm``` with clang, no C library or Emscripten needed:
+
+```
+make wasm
+```
+
+Use it from the browser or from Node through the [dwt.js](dwt.js) wrapper, with RGBA pixels as in ```ImageData```:
+
+```
+import { load } from './dwt.js';
+const dwt = await load();
+const bytes = dwt.encode(imageData, { capacity: 65536 });
+const image = dwt.decode(bytes, { maxPixels: 4800 });
+```
+
+```make check``` also verifies with Node that ```dwt.wasm``` produces the same results as the native encoder and decoder.
+
 ### References
 
 * Run-length encodings  
