@@ -1,5 +1,5 @@
 /*
-Read and write bytes to and from a file
+Read and write bytes to and from memory
 
 Copyright 2024 Ahmet Inan <xdsopl@gmail.com>
 */
@@ -10,47 +10,37 @@ Copyright 2024 Ahmet Inan <xdsopl@gmail.com>
 #include <stdio.h>
 
 struct bytes_reader {
-	FILE *file;
-	char *name;
+	const unsigned char *data;
+	int size;
+	int pos;
 };
 
 struct bytes_writer {
-	FILE *file;
-	char *name;
+	unsigned char *data;
+	int size;
 	int cnt;
 	int cap;
 	int err;
 };
 
-struct bytes_reader *bytes_reader(char *name)
+struct bytes_reader *bytes_reader(const unsigned char *data, int size)
 {
-	const char *fname = "/dev/stdin";
-	if (name[0] != '-' || name[1])
-		fname = name;
-	FILE *file = fopen(fname, "r");
-	if (!file) {
-		fprintf(stderr, "could not open \"%s\" file to read\n", fname);
-		return 0;
-	}
 	struct bytes_reader *bytes = malloc(sizeof(struct bytes_reader));
-	bytes->file = file;
-	bytes->name = name;
+	if (!bytes)
+		return 0;
+	bytes->data = data;
+	bytes->size = size;
+	bytes->pos = 0;
 	return bytes;
 }
 
-struct bytes_writer *bytes_writer(char *name, int capacity)
+struct bytes_writer *bytes_writer(int capacity)
 {
-	const char *fname = "/dev/stdout";
-	if (name[0] != '-' || name[1])
-		fname = name;
-	FILE *file = fopen(fname, "w");
-	if (!file) {
-		fprintf(stderr, "could not open \"%s\" file to write\n", fname);
-		return 0;
-	}
 	struct bytes_writer *bytes = malloc(sizeof(struct bytes_writer));
-	bytes->file = file;
-	bytes->name = name;
+	if (!bytes)
+		return 0;
+	bytes->data = 0;
+	bytes->size = 0;
 	bytes->cnt = 0;
 	bytes->cap = capacity;
 	bytes->err = 0;
@@ -64,31 +54,41 @@ int bytes_count(struct bytes_writer *bytes)
 
 void close_bytes_reader(struct bytes_reader *bytes)
 {
-	fclose(bytes->file);
 	free(bytes);
 }
 
-int close_bytes_writer(struct bytes_writer *bytes)
+int close_bytes_writer(struct bytes_writer *bytes, unsigned char **data)
 {
-	int err = bytes->err;
-	if (fclose(bytes->file) && !err) {
-		fprintf(stderr, "could not write to file \"%s\"\n", bytes->name);
-		err = 1;
-	}
+	int cnt = bytes->err ? -1 : bytes->cnt;
+	*data = 0;
+	if (cnt < 0)
+		free(bytes->data);
+	else
+		*data = bytes->data;
 	free(bytes);
-	return err;
+	return cnt;
 }
 
 int put_byte(struct bytes_writer *bytes, int b)
 {
+	if (bytes->err)
+		return -1;
 	if (bytes->cap > 0 && bytes->cnt >= bytes->cap)
 		return -2;
-	if (EOF == fputc(b & 255, bytes->file)) {
-		fprintf(stderr, "could not write to file \"%s\"\n", bytes->name);
-		bytes->err = 1;
-		return -1;
+	if (bytes->cnt >= bytes->size) {
+		int size = bytes->size ? 2 * bytes->size : 4096;
+		if (bytes->cap > 0 && size > bytes->cap)
+			size = bytes->cap;
+		unsigned char *data = realloc(bytes->data, size);
+		if (!data) {
+			fprintf(stderr, "could not allocate memory\n");
+			bytes->err = 1;
+			return -1;
+		}
+		bytes->data = data;
+		bytes->size = size;
 	}
-	bytes->cnt += 1;
+	bytes->data[bytes->cnt++] = b;
 	return 0;
 }
 
@@ -104,12 +104,11 @@ int write_bytes(struct bytes_writer *bytes, int b, int n)
 
 int get_byte(struct bytes_reader *bytes)
 {
-	int b = fgetc(bytes->file);
-	if (b == EOF) {
-		fprintf(stderr, "reached end of file \"%s\"\n", bytes->name);
+	if (bytes->pos >= bytes->size) {
+		fprintf(stderr, "reached end of data\n");
 		return -1;
 	}
-	return b;
+	return bytes->data[bytes->pos++];
 }
 
 int read_bytes(struct bytes_reader *bytes, int *b, int n)
@@ -124,4 +123,3 @@ int read_bytes(struct bytes_reader *bytes, int *b, int n)
 	*b = a;
 	return 0;
 }
-

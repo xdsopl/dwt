@@ -7,6 +7,8 @@ https://en.wikipedia.org/wiki/Hilbert_curve
 Copyright 2021 Ahmet Inan <xdsopl@gmail.com>
 */
 
+#pragma once
+
 struct position
 {
 	int x, y;
