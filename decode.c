@@ -205,6 +205,10 @@ int main(int argc, char **argv)
 	struct rle_reader *rle = rle_reader(vli);
 	if (!levels_max)
 		goto end;
+	if (!planes_max) {
+		level = levels_max - 1;
+		goto end;
+	}
 	if (planes_max == planes[0]) {
 		int num = pixels[1] - pixels[0];
 		level = 0;

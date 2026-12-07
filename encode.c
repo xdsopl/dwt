@@ -186,7 +186,7 @@ int main(int argc, char **argv)
 	int maximum = levels > planes_max ? levels : planes_max;
 	int layers_max = 2 * maximum - 1;
 	struct rle_writer *rle = rle_writer(vli);
-	if (planes_max == planes[0]) {
+	if (planes_max && planes_max == planes[0]) {
 		int num = pixels[1] - pixels[0];
 		if (encode_plane(rle, buffer + pixels[0], num, planes[0] - 1))
 			goto end;
