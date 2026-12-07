@@ -121,6 +121,8 @@ int decode_root(struct vli_reader *vli, int *val, int num)
 	int cnt = get_vli(vli);
 	if (cnt < 0)
 		return cnt;
+	if (cnt > 30)
+		return -1;
 	for (int i = 0; cnt && i < num; ++i) {
 		int ret = vli_read_bits(vli, val + i, cnt);
 		if (ret)
@@ -143,20 +145,25 @@ int main(int argc, char **argv)
 	if (!bytes)
 		return 1;
 	int letter = get_byte(bytes);
-	if (letter != 'W')
-		return 1;
 	int number = get_byte(bytes);
-	if (number != '5' && number != '6')
+	if (letter != 'W' || (number != '5' && number != '6')) {
+		fprintf(stderr, "file \"%s\" is not a dwt file\n", argv[1]);
+		close_bytes_reader(bytes);
 		return 1;
+	}
 	int color = number == '6';
 	int width, height;
-	if (read_bytes(bytes, &width, 2) || read_bytes(bytes, &height, 2))
+	if (read_bytes(bytes, &width, 2) || read_bytes(bytes, &height, 2)) {
+		close_bytes_reader(bytes);
 		return 1;
+	}
 	++width;
 	++height;
 	int min_len = 8;
-	if (width < min_len || height < min_len)
+	if (width < min_len || height < min_len) {
+		close_bytes_reader(bytes);
 		return 1;
+	}
 	struct bits_reader *bits = bits_reader(bytes);
 	struct vli_reader *vli = vli_reader(bits);
 	int lengths[16], pixels[16], widths[16], heights[16];
@@ -171,26 +178,26 @@ int main(int argc, char **argv)
 	}
 	int total = width * height;
 	int channels = color ? 3 : 1;
-	int *buffers[3];
-	for (int chan = 0; chan < channels; ++chan)
-		buffers[chan] = malloc(sizeof(int) * total);
-	for (int chan = 0; chan < channels; ++chan)
-		for (int i = 0; i < total; ++i)
-			buffers[chan][i] = 0;
+	int *buffers[3] = { 0, 0, 0 };
+	int planes[3], missing[3 * 16];
+	for (int chan = 0; chan < channels; ++chan) {
+		if (!(buffers[chan] = calloc(total, sizeof(int)))) {
+			fprintf(stderr, "could not allocate memory\n");
+			goto fail;
+		}
+	}
 	for (int chan = 0; chan < channels; ++chan)
 		if (decode_root(vli, buffers[chan], pixels[0]))
-			return 1;
-	int planes[channels];
+			goto fail;
 	for (int chan = 0; chan < channels; ++chan)
-		if ((planes[chan] = get_vli(vli)) < 0)
-			return 1;
+		if ((planes[chan] = get_vli(vli)) < 0 || planes[chan] > 29)
+			goto fail;
 	int planes_max = 0;
 	for (int chan = 0; chan < channels; ++chan)
 		if (planes_max < planes[chan])
 			planes_max = planes[chan];
 	int maximum = levels > planes_max ? levels : planes_max;
 	int layers_max = 2 * maximum - 1;
-	int missing[channels * 16];
 	for (int chan = 0; chan < channels; ++chan)
 		for (int i = 0; i < levels; ++i)
 			missing[chan * 16 + i] = planes[chan];
@@ -254,6 +261,15 @@ end:
 	total = pixels[levels];
 	struct image *image = new_image(width, height, channels);
 	int *temp = malloc(sizeof(int) * channels * total);
+	if (!image || !temp) {
+		fprintf(stderr, "could not allocate memory\n");
+		free(temp);
+		if (image)
+			delete_image(image);
+		for (int chan = 0; chan < channels; ++chan)
+			free(buffers[chan]);
+		return 1;
+	}
 	reconstruction(temp, buffers, missing, widths, heights, lengths, levels, channels);
 	transformation(image->buffer, temp, min_len, width, height, 1, 1, width * channels, channels);
 	for (int chan = 0; chan < channels; ++chan)
@@ -261,9 +277,15 @@ end:
 	free(temp);
 	if (color)
 		rgb_from_ycocg(image);
-	if (!write_pnm(argv[2], image))
-		return 1;
+	int ret = !write_pnm(argv[2], image);
 	delete_image(image);
-	return 0;
+	return ret;
+fail:
+	for (int chan = 0; chan < channels; ++chan)
+		free(buffers[chan]);
+	delete_vli_reader(vli);
+	close_bits_reader(bits);
+	close_bytes_reader(bytes);
+	return 1;
 }
 

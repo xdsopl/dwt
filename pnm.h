@@ -66,6 +66,11 @@ struct image *read_pnm(const char *name)
 		return 0;
 	}
 	image = new_image(integer[0], integer[1], channels);
+	if (!image) {
+		fprintf(stderr, "could not allocate memory\n");
+		fclose(file);
+		return 0;
+	}
 	for (int i = 0; i < channels * image->total; i++) {
 		int v = fgetc(file);
 		if (EOF == v)

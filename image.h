@@ -23,11 +23,17 @@ void delete_image(struct image *image)
 struct image *new_image(int width, int height, int channels)
 {
 	struct image *image = malloc(sizeof(struct image));
+	if (!image)
+		return 0;
 	image->height = height;
 	image->width = width;
 	image->total = width * height;
 	image->channels = channels;
 	image->buffer = malloc(channels * sizeof(int) * width * height);
+	if (!image->buffer) {
+		free(image);
+		return 0;
+	}
 	return image;
 }
 
