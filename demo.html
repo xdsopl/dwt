@@ -116,6 +116,10 @@
 		height: auto;
 		image-rendering: pixelated;
 	}
+	.hint {
+		color: var(--muted);
+		font-size: 13px;
+	}
 	.error {
 		color: #d64545;
 	}
@@ -140,9 +144,10 @@
 			<input id="budget" type="range" min="0" max="1000" value="1000">
 			<span id="budget-value" class="value"></span>
 		</div>
-		<label for="resolution">Resolution</label>
+		<label for="resolution">Preview</label>
 		<div class="row">
 			<select id="resolution"></select>
+			<span class="hint">decodes only the coarser wavelet levels, which is smaller and faster</span>
 		</div>
 	</div>
 	<div class="stats" id="stats"></div>
@@ -162,7 +167,11 @@ import { load } from './dwt.js';
 
 const $ = (id) => document.getElementById(id);
 const dwt = await load();
-let encoded = null, original = null, name = 'image';
+let encoded = null, original = null, name = 'image', encodeTime = null;
+let busy = false, pending = false, shown = '';
+
+// let the browser paint before blocking it with a long computation
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
 
 function parsePnm(buf) {
 	let pos = 0;
@@ -220,6 +229,10 @@ function psnr(a, b) {
 	return sum ? 10 * Math.log10(255 * 255 * num / sum) : Infinity;
 }
 
+function formatTime(ms) {
+	return ms < 1000 ? `${ms.toFixed(1)} ms` : `${(ms / 1000).toFixed(2)} s`;
+}
+
 function formatBytes(n) {
 	return n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KiB`;
 }
@@ -246,7 +259,7 @@ function update() {
 	if (!encoded)
 		return;
 	const size = budgetBytes();
-	$('budget-value').textContent = `${formatBytes(size)} of ${formatBytes(encoded.length)}`;
+	shown = settings();
 	const stats = $('stats');
 	try {
 		const start = performance.now();
@@ -257,46 +270,85 @@ function update() {
 		const items = [
 			['Size', formatBytes(size)],
 			['Bits per pixel', (8 * size / (original.width * original.height)).toFixed(3)],
-			['Decode time', `${time.toFixed(1)} ms`],
+			['Decode time', formatTime(time)],
 		];
+		if (encodeTime !== null)
+			items.unshift(['Encode time', formatTime(encodeTime)]);
 		if (original && image.width == original.width && image.height == original.height) {
 			const value = psnr(original.data, image.data);
 			items.push(['PSNR', value == Infinity ? 'lossless' : `${value.toFixed(2)} dB`]);
 		}
 		stats.innerHTML = items.map(([k, v]) => `<div><span>${k}</span> ${v}</div>`).join('');
 	} catch (error) {
+		$('decoded-caption').textContent = 'Decoded';
 		stats.innerHTML = `<div class="error">${error.message}: too few bytes for this image</div>`;
 	}
 }
 
+function settings() {
+	return `${budgetBytes()} ${$('resolution').value}`;
+}
+
+// decode with the latest settings, skipping those that changed while busy
+async function requestUpdate() {
+	if (!encoded)
+		return;
+	$('budget-value').textContent = `${formatBytes(budgetBytes())} of ${formatBytes(encoded.length)}`;
+	if (busy) {
+		pending = true;
+		return;
+	}
+	busy = true;
+	do {
+		pending = false;
+		if (settings() == shown)
+			continue;
+		$('decoded-caption').textContent = 'Decoding …';
+		await nextFrame();
+		update();
+	} while (pending);
+	busy = false;
+}
+
 async function openFile(file) {
 	const stats = $('stats');
+	while (busy)
+		await nextFrame();
+	busy = true;
 	try {
 		name = file.name.replace(/\.[^.]*$/, '') || 'image';
 		const buf = new Uint8Array(await file.arrayBuffer());
+		encoded = null;
+		encodeTime = null;
+		shown = '';
 		if (/\.dwt$/i.test(file.name)) {
+			stats.textContent = 'Decoding …';
+			await nextFrame();
 			encoded = buf;
 			const image = dwt.decode(encoded);
 			original = new ImageData(image.data, image.width, image.height);
 		} else {
 			original = /\.p[gpn]m$/i.test(file.name) ? parsePnm(buf) : await decodeImageFile(file);
+			draw($('original'), original);
+			stats.textContent = `Encoding ${original.width} × ${original.height} …`;
+			await nextFrame();
 			const start = performance.now();
 			encoded = dwt.encode(original);
-			const time = performance.now() - start;
-			console.log(`encoded in ${time.toFixed(1)} ms`);
+			encodeTime = performance.now() - start;
 		}
 		draw($('original'), original);
 		setupResolution(original.width, original.height);
 		$('budget').value = 1000;
-		update();
 	} catch (error) {
 		stats.innerHTML = `<div class="error">${error.message}</div>`;
 	}
+	busy = false;
+	requestUpdate();
 }
 
 $('file').addEventListener('change', (event) => event.target.files[0] && openFile(event.target.files[0]));
-$('budget').addEventListener('input', update);
-$('resolution').addEventListener('change', update);
+$('budget').addEventListener('input', requestUpdate);
+$('resolution').addEventListener('change', requestUpdate);
 $('download').addEventListener('click', () => {
 	if (!encoded)
 		return;

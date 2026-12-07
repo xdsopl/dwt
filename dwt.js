@@ -53,6 +53,8 @@ class Codec {
 		const { width, height, data } = image;
 		if (data.length != 4 * width * height)
 			throw new Error('expected RGBA data');
+		if (width < 8 || height < 8 || width > 16384 || height > 16384 || width * height > 2 ** 25)
+			throw new Error(`image size ${width}x${height} not supported, width and height must be between 8 and 16384 with at most ${2 ** 25} pixels`);
 		if (gray === undefined) {
 			gray = true;
 			for (let i = 0; gray && i < data.length; i += 4)
