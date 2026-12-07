@@ -4,6 +4,7 @@ Decoder for lossless image compression based on the discrete wavelet transformat
 Copyright 2021 Ahmet Inan <xdsopl@gmail.com>
 */
 
+#include <limits.h>
 #include "hilbert.h"
 #include "cdf53.h"
 #include "utils.h"
@@ -67,9 +68,9 @@ void reconstruction(int *output, int **input, int *missing, int *widths, int *he
 int decode_plane(struct rle_reader *rle, int *val, int num, int plane)
 {
 	int int_bits = sizeof(int) * 8;
-	int sgn_pos = int_bits - 1;
 	int sig_pos = int_bits - 2;
 	int ref_pos = int_bits - 3;
+	int sgn_mask = INT_MIN;
 	int sig_mask = 1 << sig_pos;
 	int ref_mask = 1 << ref_pos;
 	for (int i = 0; i < num; ++i) {
@@ -82,7 +83,7 @@ int decode_plane(struct rle_reader *rle, int *val, int num, int plane)
 				int sgn = rle_get_bit(rle);
 				if (sgn < 0)
 					return sgn;
-				val[i] |= (sgn << sgn_pos) | sig_mask;
+				val[i] |= (sgn ? sgn_mask : 0) | sig_mask;
 			}
 		}
 	}
@@ -102,10 +103,9 @@ int decode_plane(struct rle_reader *rle, int *val, int num, int plane)
 void process(int *buf, int num)
 {
 	int int_bits = sizeof(int) * 8;
-	int sgn_pos = int_bits - 1;
 	int sig_pos = int_bits - 2;
 	int ref_pos = int_bits - 3;
-	int sgn_mask = 1 << sgn_pos;
+	int sgn_mask = INT_MIN;
 	int sig_mask = 1 << sig_pos;
 	int ref_mask = 1 << ref_pos;
 	for (int i = 0; i < num; ++i) {

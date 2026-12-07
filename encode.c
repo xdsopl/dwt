@@ -4,6 +4,7 @@ Encoder for lossless image compression based on the discrete wavelet transformat
 Copyright 2021 Ahmet Inan <xdsopl@gmail.com>
 */
 
+#include <limits.h>
 #include "hilbert.h"
 #include "cdf53.h"
 #include "utils.h"
@@ -61,10 +62,9 @@ int encode_plane(struct rle_writer *rle, int *val, int num, int plane)
 {
 	int bit_mask = 1 << plane;
 	int int_bits = sizeof(int) * 8;
-	int sgn_pos = int_bits - 1;
 	int sig_pos = int_bits - 2;
 	int ref_pos = int_bits - 3;
-	int sgn_mask = 1 << sgn_pos;
+	int sgn_mask = INT_MIN;
 	int sig_mask = 1 << sig_pos;
 	int ref_mask = 1 << ref_pos;
 	for (int i = 0; i < num; ++i) {
@@ -113,10 +113,9 @@ int process(int *val, int num)
 {
 	int max = 0;
 	int int_bits = sizeof(int) * 8;
-	int sgn_pos = int_bits - 1;
 	int sig_pos = int_bits - 2;
 	int ref_pos = int_bits - 3;
-	int sgn_mask = 1 << sgn_pos;
+	int sgn_mask = INT_MIN;
 	int sig_mask = 1 << sig_pos;
 	int ref_mask = 1 << ref_pos;
 	int mix_mask = sgn_mask | sig_mask | ref_mask;
@@ -125,7 +124,7 @@ int process(int *val, int num)
 		int mag = abs(val[i]);
 		if (max < mag)
 			max = mag;
-		val[i] = (sgn << sgn_pos) | (mag & ~mix_mask);
+		val[i] = (sgn ? sgn_mask : 0) | (mag & ~mix_mask);
 	}
 	return 1 + ilog2(max);
 }
