@@ -47,15 +47,15 @@ void linearization(int *output, int *input, int *widths, int *heights, int *leng
 		}
 	}
 	for (int l = 0; l < levels; ++l) {
-		for (int i = 0; i < lengths[l + 1] * lengths[l + 1]; ++i) {
-			struct position pos = hilbert(lengths[l + 1], i);
-			if ((pos.x >= widths[l] || pos.y >= heights[l]) && pos.x < widths[l + 1] && pos.y < heights[l + 1]) {
-				for (int chan = 0; chan < channels; ++chan) {
-					int v = input[channels * (width * pos.y + pos.x) + chan];
-					output[chan * total] = v;
-				}
-				++output;
+		struct hilbert_walk walk;
+		hilbert_begin(&walk, lengths[l + 1], widths[l], heights[l], widths[l + 1], heights[l + 1]);
+		struct position pos;
+		while (hilbert_next(&walk, &pos)) {
+			for (int chan = 0; chan < channels; ++chan) {
+				int v = input[channels * (width * pos.y + pos.x) + chan];
+				output[chan * total] = v;
 			}
+			++output;
 		}
 	}
 }
