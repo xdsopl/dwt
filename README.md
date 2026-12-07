@@ -53,6 +53,12 @@ const bytes = dwt.encode(imageData, { capacity: 65536 });
 const image = dwt.decode(bytes, { maxPixels: 4800 });
 ```
 
+Try it in the browser with the [demo.html](demo.html) page, served for example with:
+
+```
+python3 -m http.server
+```
+
 ```make check``` also verifies with Node that ```dwt.wasm``` produces the same results as the native encoder and decoder.
 
 ### References

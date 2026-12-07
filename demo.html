@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DWT image compression demo</title>
+<style>
+	:root {
+		color-scheme: light dark;
+		--bg: #f6f7f9;
+		--panel: #ffffff;
+		--text: #1d2430;
+		--muted: #5d6878;
+		--line: #d9dee6;
+		--accent: #2f6fd6;
+	}
+	@media (prefers-color-scheme: dark) {
+		:root {
+			--bg: #14171c;
+			--panel: #1c2027;
+			--text: #e4e8ee;
+			--muted: #98a2b1;
+			--line: #2e343e;
+			--accent: #6ea0f0;
+		}
+	}
+	* { box-sizing: border-box; }
+	body {
+		margin: 0;
+		font: 15px/1.5 system-ui, sans-serif;
+		background: var(--bg);
+		color: var(--text);
+	}
+	main {
+		max-width: 1200px;
+		margin: 0 auto;
+		padding: 24px 16px 48px;
+	}
+	h1 {
+		font-size: 22px;
+		margin: 0 0 4px;
+	}
+	p.lead {
+		margin: 0 0 20px;
+		color: var(--muted);
+	}
+	.controls {
+		display: grid;
+		grid-template-columns: auto 1fr;
+		gap: 12px 16px;
+		align-items: center;
+		background: var(--panel);
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		padding: 16px;
+		margin-bottom: 16px;
+	}
+	.controls label {
+		color: var(--muted);
+	}
+	.row {
+		display: flex;
+		gap: 12px;
+		align-items: center;
+		flex-wrap: wrap;
+	}
+	input[type=range] {
+		flex: 1;
+		min-width: 160px;
+		accent-color: var(--accent);
+	}
+	.value {
+		font-variant-numeric: tabular-nums;
+		min-width: 9em;
+	}
+	button, select {
+		font: inherit;
+		color: inherit;
+		background: var(--bg);
+		border: 1px solid var(--line);
+		border-radius: 6px;
+		padding: 4px 10px;
+	}
+	button:hover {
+		border-color: var(--accent);
+	}
+	.stats {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 24px;
+		margin-bottom: 16px;
+		font-variant-numeric: tabular-nums;
+	}
+	.stats span {
+		color: var(--muted);
+	}
+	.images {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+		gap: 16px;
+	}
+	figure {
+		margin: 0;
+		background: var(--panel);
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		padding: 12px;
+	}
+	figcaption {
+		color: var(--muted);
+		margin-bottom: 8px;
+	}
+	canvas {
+		display: block;
+		width: 100%;
+		height: auto;
+		image-rendering: pixelated;
+	}
+	.error {
+		color: #d64545;
+	}
+	.drop {
+		outline: 2px dashed var(--accent);
+		outline-offset: -8px;
+	}
+</style>
+</head>
+<body>
+<main>
+	<h1>DWT image compression</h1>
+	<p class="lead">Lossless wavelet image compression in WebAssembly. The encoded bytes are ordered by importance, so any prefix decodes to a lower quality image. Drop an image or a .dwt file anywhere on the page.</p>
+	<div class="controls">
+		<label for="file">Image</label>
+		<div class="row">
+			<input id="file" type="file" accept="image/*,.pnm,.ppm,.pgm,.dwt">
+			<button id="download" type="button">Download .dwt</button>
+		</div>
+		<label for="budget">Bytes</label>
+		<div class="row">
+			<input id="budget" type="range" min="0" max="1000" value="1000">
+			<span id="budget-value" class="value"></span>
+		</div>
+		<label for="resolution">Resolution</label>
+		<div class="row">
+			<select id="resolution"></select>
+		</div>
+	</div>
+	<div class="stats" id="stats"></div>
+	<div class="images">
+		<figure>
+			<figcaption>Original</figcaption>
+			<canvas id="original"></canvas>
+		</figure>
+		<figure>
+			<figcaption id="decoded-caption">Decoded</figcaption>
+			<canvas id="decoded"></canvas>
+		</figure>
+	</div>
+</main>
+<script type="module">
+import { load } from './dwt.js';
+
+const $ = (id) => document.getElementById(id);
+const dwt = await load();
+let encoded = null, original = null, name = 'image';
+
+function parsePnm(buf) {
+	let pos = 0;
+	const space = () => buf[pos] == 35 || buf[pos] == 32 || (buf[pos] >= 9 && buf[pos] <= 13);
+	const token = () => {
+		while (pos < buf.length && space()) {
+			if (buf[pos] == 35)
+				while (pos < buf.length && buf[pos] != 10)
+					++pos;
+			++pos;
+		}
+		let str = '';
+		while (pos < buf.length && !space())
+			str += String.fromCharCode(buf[pos++]);
+		return str;
+	};
+	const magic = token(), width = +token(), height = +token(), maxval = +token();
+	++pos;
+	if ((magic != 'P5' && magic != 'P6') || maxval != 255)
+		throw new Error('only 8 bit P5 and P6 files are supported');
+	const channels = magic == 'P5' ? 1 : 3;
+	const pixels = buf.subarray(pos, pos + channels * width * height);
+	const data = new Uint8ClampedArray(4 * width * height);
+	for (let i = 0; i < width * height; ++i) {
+		for (let c = 0; c < 3; ++c)
+			data[4 * i + c] = pixels[channels * i + (channels == 1 ? 0 : c)];
+		data[4 * i + 3] = 255;
+	}
+	return new ImageData(data, width, height);
+}
+
+async function decodeImageFile(blob) {
+	const bitmap = await createImageBitmap(blob);
+	const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+	const ctx = canvas.getContext('2d');
+	ctx.drawImage(bitmap, 0, 0);
+	return ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+}
+
+function draw(canvas, image) {
+	canvas.width = image.width;
+	canvas.height = image.height;
+	canvas.getContext('2d').putImageData(image, 0, 0);
+}
+
+function psnr(a, b) {
+	let sum = 0, num = 0;
+	for (let i = 0; i < a.length; i += 4) {
+		for (let c = 0; c < 3; ++c) {
+			const d = a[i + c] - b[i + c];
+			sum += d * d;
+		}
+		num += 3;
+	}
+	return sum ? 10 * Math.log10(255 * 255 * num / sum) : Infinity;
+}
+
+function formatBytes(n) {
+	return n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KiB`;
+}
+
+function budgetBytes() {
+	// logarithmic slider from 16 bytes to the full size
+	const t = $('budget').value / 1000;
+	const min = Math.min(16, encoded.length);
+	return Math.round(min * Math.pow(encoded.length / min, t));
+}
+
+function setupResolution(width, height) {
+	const select = $('resolution');
+	select.innerHTML = '';
+	for (let scale = 1, w = width, h = height; w >= 8 && h >= 8; scale *= 2, w = Math.ceil(w / 2), h = Math.ceil(h / 2)) {
+		const option = document.createElement('option');
+		option.value = scale == 1 ? -1 : w * h;
+		option.textContent = `${w} × ${h}` + (scale == 1 ? ' (full)' : ` (1/${scale})`);
+		select.append(option);
+	}
+}
+
+function update() {
+	if (!encoded)
+		return;
+	const size = budgetBytes();
+	$('budget-value').textContent = `${formatBytes(size)} of ${formatBytes(encoded.length)}`;
+	const stats = $('stats');
+	try {
+		const start = performance.now();
+		const image = dwt.decode(encoded.subarray(0, size), { maxPixels: +$('resolution').value });
+		const time = performance.now() - start;
+		draw($('decoded'), new ImageData(image.data, image.width, image.height));
+		$('decoded-caption').textContent = `Decoded ${image.width} × ${image.height}`;
+		const items = [
+			['Size', formatBytes(size)],
+			['Bits per pixel', (8 * size / (original.width * original.height)).toFixed(3)],
+			['Decode time', `${time.toFixed(1)} ms`],
+		];
+		if (original && image.width == original.width && image.height == original.height) {
+			const value = psnr(original.data, image.data);
+			items.push(['PSNR', value == Infinity ? 'lossless' : `${value.toFixed(2)} dB`]);
+		}
+		stats.innerHTML = items.map(([k, v]) => `<div><span>${k}</span> ${v}</div>`).join('');
+	} catch (error) {
+		stats.innerHTML = `<div class="error">${error.message}: too few bytes for this image</div>`;
+	}
+}
+
+async function openFile(file) {
+	const stats = $('stats');
+	try {
+		name = file.name.replace(/\.[^.]*$/, '') || 'image';
+		const buf = new Uint8Array(await file.arrayBuffer());
+		if (/\.dwt$/i.test(file.name)) {
+			encoded = buf;
+			const image = dwt.decode(encoded);
+			original = new ImageData(image.data, image.width, image.height);
+		} else {
+			original = /\.p[gpn]m$/i.test(file.name) ? parsePnm(buf) : await decodeImageFile(file);
+			const start = performance.now();
+			encoded = dwt.encode(original);
+			const time = performance.now() - start;
+			console.log(`encoded in ${time.toFixed(1)} ms`);
+		}
+		draw($('original'), original);
+		setupResolution(original.width, original.height);
+		$('budget').value = 1000;
+		update();
+	} catch (error) {
+		stats.innerHTML = `<div class="error">${error.message}</div>`;
+	}
+}
+
+$('file').addEventListener('change', (event) => event.target.files[0] && openFile(event.target.files[0]));
+$('budget').addEventListener('input', update);
+$('resolution').addEventListener('change', update);
+$('download').addEventListener('click', () => {
+	if (!encoded)
+		return;
+	const link = document.createElement('a');
+	link.href = URL.createObjectURL(new Blob([encoded.subarray(0, budgetBytes())]));
+	link.download = `${name}.dwt`;
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+});
+document.addEventListener('dragover', (event) => {
+	event.preventDefault();
+	document.body.classList.add('drop');
+});
+document.addEventListener('dragleave', () => document.body.classList.remove('drop'));
+document.addEventListener('drop', (event) => {
+	event.preventDefault();
+	document.body.classList.remove('drop');
+	if (event.dataTransfer.files[0])
+		openFile(event.dataTransfer.files[0]);
+});
+
+const response = await fetch('smpte.pnm');
+openFile(new File([await response.arrayBuffer()], 'smpte.pnm'));
+</script>
+</body>
+</html>
