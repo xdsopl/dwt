@@ -187,7 +187,8 @@ int to_sign_magnitude(int *val, int num)
 
 /*
 Encode image into a newly allocated buffer stored at *output.
-Truncate the output to capacity bytes if capacity is positive.
+Truncate the output to capacity bytes if capacity is positive,
+which fails if capacity is too small for the root image.
 The contents of image are destroyed in the process.
 Return the number of bytes written or -1 on error.
 */
@@ -230,7 +231,8 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 	for (int chan = 0; chan < channels; ++chan)
 		for (int l = 0; l < levels; ++l)
 			init_summaries(sums + chan * blocks + offsets[l], buffer + chan * total + pixels[l], pixels[l + 1] - pixels[l]);
-	struct bytes_writer *bytes = bytes_writer(capacity);
+	// capacity applies after the root image, which must be complete
+	struct bytes_writer *bytes = bytes_writer(0);
 	if (!bytes) {
 		message("could not allocate memory\n");
 		free(sums);
@@ -251,6 +253,19 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 	message("%d bits for root image\n", root_image - meta_data);
 	for (int chan = 0; chan < channels; ++chan)
 		put_vli(vli, planes[chan]);
+	int minimum = (bits_count(bits) + 7) / 8;
+	if (capacity > 0 && capacity < minimum) {
+		message("capacity of %d bytes is too small, need at least %d bytes for the root image\n", capacity, minimum);
+		delete_vli_writer(vli);
+		close_bits_writer(bits);
+		unsigned char *data;
+		close_bytes_writer(bytes, &data);
+		free(data);
+		free(sums);
+		free(buffer);
+		return -1;
+	}
+	bytes_capacity(bytes, capacity);
 	int planes_max = 0;
 	for (int chan = 0; chan < channels; ++chan)
 		if (planes_max < planes[chan])

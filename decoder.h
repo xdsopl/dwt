@@ -200,6 +200,7 @@ struct image *dwt_decode(const unsigned char *data, int size, int pixels_max)
 	int color = number == '6';
 	int width, height;
 	if (read_bytes(bytes, &width, 2) || read_bytes(bytes, &height, 2)) {
+		message("data ends within the header\n");
 		close_bytes_reader(bytes);
 		return 0;
 	}
@@ -240,10 +241,10 @@ struct image *dwt_decode(const unsigned char *data, int size, int pixels_max)
 	}
 	for (int chan = 0; chan < channels; ++chan)
 		if (decode_root(vli, buffers[chan], pixels[0]))
-			goto fail;
+			goto root;
 	for (int chan = 0; chan < channels; ++chan)
 		if ((planes[chan] = get_vli(vli)) < 0 || planes[chan] > 29)
-			goto fail;
+			goto root;
 	int planes_max = 0;
 	for (int chan = 0; chan < channels; ++chan)
 		if (planes_max < planes[chan])
@@ -335,6 +336,11 @@ end:
 	if (color)
 		rgb_from_ycocg(image);
 	return image;
+root:
+	if (bytes->pos >= bytes->size)
+		message("data ends within the root image, which must be complete\n");
+	else
+		message("invalid root image\n");
 fail:
 	free(sums);
 	for (int chan = 0; chan < channels; ++chan)

@@ -18,12 +18,15 @@ check: encode decode dwt.wasm
 	tail -c 230400 smpte.pnm > check.ref
 	tail -c 230400 check.pnm | cmp check.ref -
 	node check.mjs smpte.pnm check.dwt check.pnm 0 -1
+	head -c 8 check.dwt > check.cut
+	! ./decode check.cut check.pnm
+	! ./encode smpte.pnm check.cut 8
 	./encode smpte.pnm check.dwt 4096
 	./decode check.dwt check.pnm
 	node check.mjs smpte.pnm check.dwt check.pnm 4096 -1
 	./decode check.dwt check.pnm 4800
 	node check.mjs smpte.pnm check.dwt check.pnm 4096 4800
-	rm -f check.dwt check.pnm check.ref
+	rm -f check.dwt check.pnm check.ref check.cut
 	@echo "all checks passed"
 
 wasm: dwt.wasm
@@ -35,5 +38,5 @@ dwt.wasm: wasm.c *.h
 	$(CC) $(CFLAGS) $< -o $@
 
 clean:
-	rm -f encode decode dwt.wasm check.dwt check.pnm check.ref
+	rm -f encode decode dwt.wasm check.dwt check.pnm check.ref check.cut
 

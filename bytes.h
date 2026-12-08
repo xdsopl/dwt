@@ -46,6 +46,11 @@ struct bytes_writer *bytes_writer(int capacity)
 	return bytes;
 }
 
+void bytes_capacity(struct bytes_writer *bytes, int capacity)
+{
+	bytes->cap = capacity;
+}
+
 int bytes_count(struct bytes_writer *bytes)
 {
 	return bytes->cnt;

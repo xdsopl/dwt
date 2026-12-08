@@ -190,7 +190,8 @@ int get_result_channels(void)
 
 /*
 Encode width * height pixels of 1 (gray), 3 (RGB) or 4 (RGBA, alpha ignored) channels.
-Truncate the output to capacity bytes if capacity is positive.
+Truncate the output to capacity bytes if capacity is positive,
+which fails if capacity is too small for the root image.
 Return the encoded data, to be released with free, and its size in result_size.
 Return 0 on error.
 */

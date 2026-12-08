@@ -30,7 +30,8 @@ Image width and height must be between ```8``` and ```16384``` pixels, with at m
 
 ### Limited Storage Capacity: Bitstream Truncation
 
-Allocate a maximum of ```65536``` bytes of space for compression. If necessary, the encoder will discard quality bytes to ensure the output stays below ```65536``` bytes:
+Allocate a maximum of ```65536``` bytes of space for compression. If necessary, the encoder will discard quality bytes to ensure the output stays below ```65536``` bytes.
+The capacity must at least hold the header and the root image, the smallest scale of the image, which the decoder needs complete:
 
 ```
 ./encode smpte.pnm encoded.dwt 65536

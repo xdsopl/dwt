@@ -47,7 +47,8 @@ class Codec {
 	Encode an image given as { width, height, data } with RGBA data,
 	like ImageData, and return the encoded bytes as Uint8Array.
 	The image is encoded as gray if all pixels are gray, unless gray is given.
-	A positive capacity truncates the output to that many bytes.
+	A positive capacity truncates the output to that many bytes,
+	which fails if capacity is too small for the root image.
 	*/
 	encode(image, { capacity = 0, gray } = {}) {
 		const { width, height, data } = image;
@@ -71,7 +72,7 @@ class Codec {
 		const output = this.exports.encode(input, width, height, channels, capacity);
 		this.exports.free(input);
 		if (!output)
-			throw new Error('could not encode image');
+			throw new Error(capacity > 0 ? 'could not encode image, capacity may be too small' : 'could not encode image');
 		return this.copyOut(output, this.exports.result_size());
 	}
 
