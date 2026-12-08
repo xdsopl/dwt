@@ -392,8 +392,8 @@ document.addEventListener('drop', (event) => {
 		openFile(event.dataTransfer.files[0]);
 });
 
-const response = await fetch('smpte.pnm');
-openFile(new File([await response.arrayBuffer()], 'smpte.pnm'));
+const response = await fetch('rick.dwt');
+openFile(new File([await response.arrayBuffer()], 'rick.dwt'));
 </script>
 </body>
 </html>
