@@ -35,6 +35,25 @@ void forward_transform(int *out, int *in, int N0, int W, int H, int SW, int CH)
 		forward_transform(out, in, N0, W2, H2, SW, CH);
 }
 
+static inline void linearize_level(int *output, int *input, int width, int total, int n, int inner_width, int inner_height, int level_width, int level_height, int channels)
+{
+	struct hilbert_walk walk;
+	hilbert_begin(&walk, n, inner_width, inner_height, level_width, level_height);
+	struct hilbert_frame *t = &walk.tile;
+	while (hilbert_tile(&walk)) {
+		int *in = input + channels * (width * t->oy + t->ox);
+		int dx = channels * (t->a + width * t->c), dy = channels * (t->b + width * t->d);
+		for (int i = 0; i < walk.count; ++i) {
+			if (walk.clip && hilbert_clip(&walk, i))
+				continue;
+			int *p = in + dx * walk.tx[i] + dy * walk.ty[i];
+			for (int chan = 0; chan < channels; ++chan)
+				output[chan * total] = p[chan];
+			++output;
+		}
+	}
+}
+
 void linearization(int *output, int *input, int *widths, int *heights, int *lengths, int levels, int channels)
 {
 	int width = widths[levels];
@@ -50,16 +69,12 @@ void linearization(int *output, int *input, int *widths, int *heights, int *leng
 		}
 	}
 	for (int l = 0; l < levels; ++l) {
-		struct hilbert_walk walk;
-		hilbert_begin(&walk, lengths[l + 1], widths[l], heights[l], widths[l + 1], heights[l + 1]);
-		struct position pos;
-		while (hilbert_next(&walk, &pos)) {
-			for (int chan = 0; chan < channels; ++chan) {
-				int v = input[channels * (width * pos.y + pos.x) + chan];
-				output[chan * total] = v;
-			}
-			++output;
-		}
+		// constant number of channels lets the compiler unroll the inner loop
+		if (channels == 1)
+			linearize_level(output, input, width, total, lengths[l + 1], widths[l], heights[l], widths[l + 1], heights[l + 1], 1);
+		else
+			linearize_level(output, input, width, total, lengths[l + 1], widths[l], heights[l], widths[l + 1], heights[l + 1], 3);
+		output += widths[l + 1] * heights[l + 1] - widths[l] * heights[l];
 	}
 }
 

@@ -41,15 +41,23 @@ Walk the positions of hilbert(n, d) in order of d, but only those
 inside the width * height rectangle and outside the inner rectangle.
 Same order as filtering hilbert(n, d) for all d, but skips quadrants
 without any such positions, instead of visiting all n * n positions.
+Quadrants of HILBERT_TILE * HILBERT_TILE positions or less are not
+split further: hilbert_tile returns them one after the other as tile,
+and position i of a tile is (ox + a * tx[i] + b * ty[i], oy + c * tx[i] + d * ty[i])
+for i from 0 to count - 1. If clip is set, some positions of the tile
+are outside and hilbert_clip(walk, i) tells which.
 */
+
+#define HILBERT_TILE 16
 
 struct hilbert_frame {
 	int ox, oy, a, b, c, d, s, q;
 };
 
 struct hilbert_walk {
-	struct hilbert_frame stack[32];
-	int top, inner_width, inner_height, width, height;
+	struct hilbert_frame stack[32], tile;
+	unsigned char tx[HILBERT_TILE * HILBERT_TILE], ty[HILBERT_TILE * HILBERT_TILE];
+	int top, count, clip, inner_width, inner_height, width, height;
 };
 
 void hilbert_begin(struct hilbert_walk *walk, int n, int inner_width, int inner_height, int width, int height)
@@ -59,16 +67,25 @@ void hilbert_begin(struct hilbert_walk *walk, int n, int inner_width, int inner_
 	walk->width = width;
 	walk->height = height;
 	walk->top = -1;
+	walk->count = 0;
+	walk->clip = 1;
+	int s = n < HILBERT_TILE ? n : HILBERT_TILE;
+	for (int i = 0; i < s * s; ++i) {
+		struct position pos = hilbert(s, i);
+		walk->tx[i] = pos.x;
+		walk->ty[i] = pos.y;
+	}
 	if (width > 0 && height > 0 && (n > inner_width || n > inner_height))
 		walk->stack[++walk->top] = (struct hilbert_frame) { 0, 0, 1, 0, 0, 1, n, 0 };
 }
 
-int hilbert_next(struct hilbert_walk *walk, struct position *pos)
+int hilbert_tile(struct hilbert_walk *walk)
 {
 	while (walk->top >= 0) {
 		struct hilbert_frame *f = walk->stack + walk->top;
-		if (f->s == 1) {
-			*pos = (struct position) { f->ox, f->oy };
+		if (f->s <= HILBERT_TILE) {
+			walk->tile = *f;
+			walk->count = f->s * f->s;
 			--walk->top;
 			return 1;
 		}
@@ -110,7 +127,18 @@ int hilbert_next(struct hilbert_walk *walk, struct position *pos)
 			continue;
 		if (x1 < walk->inner_width && y1 < walk->inner_height)
 			continue;
+		// positions of tiles fully inside need no checks
+		if (h <= HILBERT_TILE)
+			walk->clip = x1 >= walk->width || y1 >= walk->height || (x0 < walk->inner_width && y0 < walk->inner_height);
 		walk->stack[++walk->top] = g;
 	}
 	return 0;
+}
+
+static inline int hilbert_clip(struct hilbert_walk *walk, int i)
+{
+	struct hilbert_frame *t = &walk->tile;
+	int x = t->ox + t->a * walk->tx[i] + t->b * walk->ty[i];
+	int y = t->oy + t->c * walk->tx[i] + t->d * walk->ty[i];
+	return x >= walk->width || y >= walk->height || (x < walk->inner_width && y < walk->inner_height);
 }
