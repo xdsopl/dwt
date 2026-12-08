@@ -1,7 +1,6 @@
 encode
 decode
 *.dwt
-*.wasm
 *.jpg
 *.jxl
 *.pgm
@@ -9,5 +8,4 @@ decode
 *.pnm
 *.ppm
 *.webp
-!smpte.ppm
 .*.swp
