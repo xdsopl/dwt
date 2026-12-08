@@ -15,6 +15,7 @@ Copyright 2021 Ahmet Inan <xdsopl@gmail.com>
 #include "vli.h"
 #include "bits.h"
 #include "bytes.h"
+#include "summary.h"
 
 void inverse_transform(int *out, int *in, int N0, int W, int H, int SO, int SI, int SW, int CH)
 {
@@ -67,7 +68,7 @@ void reconstruction(int *output, int **input, int *missing, int *widths, int *he
 	}
 }
 
-int decode_plane(struct rle_reader *rle, int *val, int num, int plane)
+int decode_plane(struct rle_reader *rle, int *val, struct summary *sum, int num, int plane)
 {
 	int int_bits = sizeof(int) * 8;
 	int sig_pos = int_bits - 2;
@@ -75,28 +76,47 @@ int decode_plane(struct rle_reader *rle, int *val, int num, int plane)
 	int sgn_mask = INT_MIN;
 	int sig_mask = 1 << sig_pos;
 	int ref_mask = 1 << ref_pos;
-	for (int i = 0; i < num; ++i) {
-		if (!(val[i] & ref_mask)) {
-			int bit = get_rle(rle);
-			if (bit < 0)
-				return bit;
-			val[i] |= bit << plane;
-			if (bit) {
-				int sgn = rle_get_bit(rle);
-				if (sgn < 0)
-					return sgn;
-				val[i] |= (sgn ? sgn_mask : 0) | sig_mask;
+	for (int b = 0, i0 = 0; i0 < num; ++b, i0 += BLOCK_SIZE) {
+		int i1 = i0 + BLOCK_SIZE < num ? i0 + BLOCK_SIZE : num;
+		int insig = i1 - i0 - sum[b].count;
+		if (!insig)
+			continue;
+		int zeros = rle_zeros(rle);
+		if (zeros < 0)
+			return zeros;
+		if (zeros >= insig) {
+			rle_skip_zeros(rle, insig);
+			continue;
+		}
+		for (int i = i0; i < i1; ++i) {
+			if (!(val[i] & ref_mask)) {
+				int bit = get_rle(rle);
+				if (bit < 0)
+					return bit;
+				val[i] |= bit << plane;
+				if (bit) {
+					int sgn = rle_get_bit(rle);
+					if (sgn < 0)
+						return sgn;
+					val[i] |= (sgn ? sgn_mask : 0) | sig_mask;
+					++sum[b].count;
+				}
 			}
 		}
 	}
-	for (int i = 0; i < num; ++i) {
-		if (val[i] & ref_mask) {
-			int bit = rle_get_bit(rle);
-			if (bit < 0)
-				return bit;
-			val[i] |= bit << plane;
-		} else if (val[i] & sig_mask) {
-			val[i] ^= sig_mask | ref_mask;
+	for (int b = 0, i0 = 0; i0 < num; ++b, i0 += BLOCK_SIZE) {
+		if (!sum[b].count)
+			continue;
+		int i1 = i0 + BLOCK_SIZE < num ? i0 + BLOCK_SIZE : num;
+		for (int i = i0; i < i1; ++i) {
+			if (val[i] & ref_mask) {
+				int bit = rle_get_bit(rle);
+				if (bit < 0)
+					return bit;
+				val[i] |= bit << plane;
+			} else if (val[i] & sig_mask) {
+				val[i] ^= sig_mask | ref_mask;
+			}
 		}
 	}
 	return 0;
@@ -184,6 +204,13 @@ struct image *dwt_decode(const unsigned char *data, int size, int pixels_max)
 	int channels = color ? 3 : 1;
 	int *buffers[3] = { 0, 0, 0 };
 	int planes[3], missing[3 * 16];
+	int offsets[16];
+	int blocks = summary_offsets(offsets, pixels, levels);
+	struct summary *sums = calloc(channels * (blocks ? blocks : 1), sizeof(struct summary));
+	if (!sums) {
+		message("could not allocate memory\n");
+		goto fail;
+	}
 	for (int chan = 0; chan < channels; ++chan) {
 		if (!(buffers[chan] = calloc(total, sizeof(int)))) {
 			message("could not allocate memory\n");
@@ -216,7 +243,7 @@ struct image *dwt_decode(const unsigned char *data, int size, int pixels_max)
 	if (planes_max == planes[0]) {
 		int num = pixels[1] - pixels[0];
 		level = 0;
-		if (decode_plane(rle, buffers[0] + pixels[0], num, planes[0] - 1))
+		if (decode_plane(rle, buffers[0] + pixels[0], sums, num, planes[0] - 1))
 			goto end;
 		--missing[0];
 	}
@@ -233,7 +260,7 @@ struct image *dwt_decode(const unsigned char *data, int size, int pixels_max)
 					continue;
 				if (level < l)
 					level = l;
-				if (decode_plane(rle, buffers[chan] + off, num, plane))
+				if (decode_plane(rle, buffers[chan] + off, sums + chan * blocks + offsets[l], num, plane))
 					goto end;
 				--missing[chan * 16 + l];
 			}
@@ -250,13 +277,14 @@ struct image *dwt_decode(const unsigned char *data, int size, int pixels_max)
 					continue;
 				if (level < l)
 					level = l;
-				if (decode_plane(rle, buffers[chan] + off, num, plane))
+				if (decode_plane(rle, buffers[chan] + off, sums + chan * blocks + offsets[l], num, plane))
 					goto end;
 				--missing[chan * 16 + l];
 			}
 		}
 	}
 end:
+	free(sums);
 	delete_rle_reader(rle);
 	delete_vli_reader(vli);
 	close_bits_reader(bits);
@@ -287,6 +315,7 @@ end:
 		rgb_from_ycocg(image);
 	return image;
 fail:
+	free(sums);
 	for (int chan = 0; chan < channels; ++chan)
 		free(buffers[chan]);
 	delete_vli_reader(vli);

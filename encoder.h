@@ -15,6 +15,7 @@ Copyright 2021 Ahmet Inan <xdsopl@gmail.com>
 #include "vli.h"
 #include "bits.h"
 #include "bytes.h"
+#include "summary.h"
 
 void forward_transform(int *out, int *in, int N0, int W, int H, int SO, int SI, int SW, int CH)
 {
@@ -60,7 +61,20 @@ void linearization(int *output, int *input, int *widths, int *heights, int *leng
 	}
 }
 
-int encode_plane(struct rle_writer *rle, int *val, int num, int plane)
+void init_summaries(struct summary *sum, int *val, int num)
+{
+	for (int b = 0, i0 = 0; i0 < num; ++b, i0 += BLOCK_SIZE) {
+		int i1 = i0 + BLOCK_SIZE < num ? i0 + BLOCK_SIZE : num;
+		int peak = 0;
+		for (int i = i0; i < i1; ++i)
+			if (peak < (val[i] & INT_MAX))
+				peak = val[i] & INT_MAX;
+		sum[b].peak = peak;
+		sum[b].count = 0;
+	}
+}
+
+int encode_plane(struct rle_writer *rle, int *val, struct summary *sum, int num, int plane)
 {
 	int bit_mask = 1 << plane;
 	int int_bits = sizeof(int) * 8;
@@ -69,28 +83,51 @@ int encode_plane(struct rle_writer *rle, int *val, int num, int plane)
 	int sgn_mask = INT_MIN;
 	int sig_mask = 1 << sig_pos;
 	int ref_mask = 1 << ref_pos;
-	for (int i = 0; i < num; ++i) {
-		if (!(val[i] & ref_mask)) {
-			int bit = val[i] & bit_mask;
-			int ret = put_rle(rle, bit);
+	int mag_mask = ~(sgn_mask | sig_mask | ref_mask);
+	for (int b = 0, i0 = 0; i0 < num; ++b, i0 += BLOCK_SIZE) {
+		int i1 = i0 + BLOCK_SIZE < num ? i0 + BLOCK_SIZE : num;
+		int insig = i1 - i0 - sum[b].count;
+		if (!insig)
+			continue;
+		if (sum[b].peak < bit_mask) {
+			int ret = rle_put_zeros(rle, insig);
 			if (ret)
 				return ret;
-			if (bit) {
-				int ret = rle_put_bit(rle, val[i] & sgn_mask);
+			continue;
+		}
+		int peak = 0;
+		for (int i = i0; i < i1; ++i) {
+			if (!(val[i] & ref_mask)) {
+				int bit = val[i] & bit_mask;
+				int ret = put_rle(rle, bit);
 				if (ret)
 					return ret;
-				val[i] |= sig_mask;
+				if (bit) {
+					int ret = rle_put_bit(rle, val[i] & sgn_mask);
+					if (ret)
+						return ret;
+					val[i] |= sig_mask;
+					++sum[b].count;
+				} else if (peak < (val[i] & mag_mask)) {
+					peak = val[i] & mag_mask;
+				}
 			}
 		}
+		sum[b].peak = peak;
 	}
-	for (int i = 0; i < num; ++i) {
-		if (val[i] & ref_mask) {
-			int bit = val[i] & bit_mask;
-			int ret = rle_put_bit(rle, bit);
-			if (ret)
-				return ret;
-		} else if (val[i] & sig_mask) {
-			val[i] ^= sig_mask | ref_mask;
+	for (int b = 0, i0 = 0; i0 < num; ++b, i0 += BLOCK_SIZE) {
+		if (!sum[b].count)
+			continue;
+		int i1 = i0 + BLOCK_SIZE < num ? i0 + BLOCK_SIZE : num;
+		for (int i = i0; i < i1; ++i) {
+			if (val[i] & ref_mask) {
+				int bit = val[i] & bit_mask;
+				int ret = rle_put_bit(rle, bit);
+				if (ret)
+					return ret;
+			} else if (val[i] & sig_mask) {
+				val[i] ^= sig_mask | ref_mask;
+			}
 		}
 	}
 	return 0;
@@ -165,9 +202,21 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 	int planes[channels];
 	for (int chan = 0; chan < channels; ++chan)
 		planes[chan] = to_sign_magnitude(buffer + chan * total + pixels[0], total - pixels[0]);
+	int offsets[16];
+	int blocks = summary_offsets(offsets, pixels, levels);
+	struct summary *sums = malloc(sizeof(struct summary) * channels * (blocks ? blocks : 1));
+	if (!sums) {
+		message("could not allocate memory\n");
+		free(buffer);
+		return -1;
+	}
+	for (int chan = 0; chan < channels; ++chan)
+		for (int l = 0; l < levels; ++l)
+			init_summaries(sums + chan * blocks + offsets[l], buffer + chan * total + pixels[l], pixels[l + 1] - pixels[l]);
 	struct bytes_writer *bytes = bytes_writer(capacity);
 	if (!bytes) {
 		message("could not allocate memory\n");
+		free(sums);
 		free(buffer);
 		return -1;
 	}
@@ -194,7 +243,7 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 	struct rle_writer *rle = rle_writer(vli);
 	if (planes_max && planes_max == planes[0]) {
 		int num = pixels[1] - pixels[0];
-		if (encode_plane(rle, buffer + pixels[0], num, planes[0] - 1))
+		if (encode_plane(rle, buffer + pixels[0], sums, num, planes[0] - 1))
 			goto end;
 	}
 	for (int layers = 0; layers < layers_max; ++layers) {
@@ -206,7 +255,7 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 				int plane = planes_max - 1 - (layers + 1 - l);
 				if (plane < 0 || plane >= planes[chan])
 					continue;
-				if (encode_plane(rle, buf + chan * total, num, plane))
+				if (encode_plane(rle, buf + chan * total, sums + chan * blocks + offsets[l], num, plane))
 					goto end;
 			}
 		}
@@ -218,7 +267,7 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 				int plane = planes_max - 1 - (layers - l);
 				if (plane < 0 || plane >= planes[chan])
 					continue;
-				if (encode_plane(rle, buf + chan * total, num, plane))
+				if (encode_plane(rle, buf + chan * total, sums + chan * blocks + offsets[l], num, plane))
 					goto end;
 			}
 		}
@@ -227,6 +276,7 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 end:
 	delete_rle_writer(rle);
 	delete_vli_writer(vli);
+	free(sums);
 	free(buffer);
 	int cnt = bits_count(bits);
 	close_bits_writer(bits);
