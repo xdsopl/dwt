@@ -17,20 +17,22 @@ Copyright 2021 Ahmet Inan <xdsopl@gmail.com>
 #include "bytes.h"
 #include "summary.h"
 
-void forward_transform(int *out, int *in, int N0, int W, int H, int SO, int SI, int SW, int CH)
+void forward_transform(int *out, int *in, int N0, int W, int H, int SW, int CH)
 {
 	for (int j = 0; j < H; ++j) {
-		cdf53(out + SO * SW * j, in + SI * SW * j, W, SO * CH, SI * CH, CH);
-		for (int i = 0; i < W * CH; ++i)
-			in[(SW * j + i) * SI] = out[(SW * j + i) * SO];
+		// constant number of channels lets the compiler unroll the inner loops
+		if (CH == 1)
+			cdf53(out + SW * j, in + SW * j, W, 1, 1, 1);
+		else
+			cdf53(out + SW * j, in + SW * j, W, 3, 3, 3);
+		memcpy(in + SW * j, out + SW * j, sizeof(int) * W * CH);
 	}
-	cdf53(out, in, H, SO * SW, SI * SW, W * CH);
+	cdf53(out, in, H, SW, SW, W * CH);
 	int W2 = (W + 1) / 2, H2 = (H + 1) / 2;
 	for (int j = 0; j < H2; ++j)
-		for (int i = 0; i < W2 * CH; ++i)
-			in[(SW * j + i) * SI] = out[(SW * j + i) * SO];
+		memcpy(in + SW * j, out + SW * j, sizeof(int) * W2 * CH);
 	if (W2 >= N0 && H2 >= N0)
-		forward_transform(out, in, N0, W2, H2, SO, SI, SW, CH);
+		forward_transform(out, in, N0, W2, H2, SW, CH);
 }
 
 void linearization(int *output, int *input, int *widths, int *heights, int *lengths, int levels, int channels)
@@ -196,7 +198,7 @@ int dwt_encode(unsigned char **output, struct image *image, int capacity)
 		free(buffer);
 		return -1;
 	}
-	forward_transform(temp, image->buffer, min_len, width, height, 1, 1, width * channels, channels);
+	forward_transform(temp, image->buffer, min_len, width, height, width * channels, channels);
 	linearization(buffer, temp, widths, heights, lengths, levels, channels);
 	free(temp);
 	int planes[channels];

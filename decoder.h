@@ -17,19 +17,21 @@ Copyright 2021 Ahmet Inan <xdsopl@gmail.com>
 #include "bytes.h"
 #include "summary.h"
 
-void inverse_transform(int *out, int *in, int N0, int W, int H, int SO, int SI, int SW, int CH)
+void inverse_transform(int *out, int *in, int N0, int W, int H, int SW, int CH)
 {
 	int W2 = (W + 1) / 2, H2 = (H + 1) / 2;
 	if (W2 >= N0 && H2 >= N0)
-		inverse_transform(out, in, N0, W2, H2, SO, SI, SW, CH);
-	icdf53(out, in, H, SO * SW, SI * SW, W * CH);
+		inverse_transform(out, in, N0, W2, H2, SW, CH);
+	icdf53(out, in, H, SW, SW, W * CH);
 	for (int j = 0; j < H; ++j)
-		for (int i = 0; i < W * CH; ++i)
-			in[(SW * j + i) * SI] = out[(SW * j + i) * SO];
+		memcpy(in + SW * j, out + SW * j, sizeof(int) * W * CH);
 	for (int j = 0; j < H; ++j) {
-		icdf53(out + SO * SW * j, in + SI * SW * j, W, SO * CH, SI * CH, CH);
-		for (int i = 0; i < W * CH; ++i)
-			in[(SW * j + i) * SI] = out[(SW * j + i) * SO];
+		// constant number of channels lets the compiler unroll the inner loops
+		if (CH == 1)
+			icdf53(out + SW * j, in + SW * j, W, 1, 1, 1);
+		else
+			icdf53(out + SW * j, in + SW * j, W, 3, 3, 3);
+		memcpy(in + SW * j, out + SW * j, sizeof(int) * W * CH);
 	}
 }
 
@@ -307,7 +309,7 @@ end:
 		return 0;
 	}
 	reconstruction(temp, buffers, missing, widths, heights, lengths, levels, channels);
-	inverse_transform(image->buffer, temp, min_len, width, height, 1, 1, width * channels, channels);
+	inverse_transform(image->buffer, temp, min_len, width, height, width * channels, channels);
 	for (int chan = 0; chan < channels; ++chan)
 		free(buffers[chan]);
 	free(temp);

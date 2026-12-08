@@ -13,6 +13,7 @@ void *malloc(size_t size);
 void *calloc(size_t num, size_t size);
 void *realloc(void *ptr, size_t size);
 void free(void *ptr);
+void *memcpy(void *dst, const void *src, size_t num);
 int abs(int x);
 
 #define assert(x) ((void)0)
@@ -24,6 +25,7 @@ static inline void message(const char *format, ...)
 #else
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 #include <assert.h>
 
 #define message(...) fprintf(stderr, __VA_ARGS__)
