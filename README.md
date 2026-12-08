@@ -1,5 +1,7 @@
 ### Discrete Wavelet Transform (DWT) Based Lossless Image Compression with Bitstream Truncation Support
 
+Try the live demo in your browser: [xdsopl.github.io/dwt](https://xdsopl.github.io/dwt/)
+
 Quick start:
 
 Build and run the self test:
