@@ -13,20 +13,21 @@ test: encode decode
 	compare -verbose -metric PSNR input.pnm output.pnm /dev/null ; true
 
 check: encode decode dwt.wasm
-	./encode smpte.pnm check.dwt
+	./decode rick.dwt check.ppm
+	./encode check.ppm check.dwt
+	cmp rick.dwt check.dwt
 	./decode check.dwt check.pnm
-	tail -c 230400 smpte.pnm > check.ref
-	tail -c 230400 check.pnm | cmp check.ref -
-	node check.mjs smpte.pnm check.dwt check.pnm 0 -1
+	cmp check.ppm check.pnm
+	node check.mjs check.ppm check.dwt check.pnm 0 -1
 	head -c 8 check.dwt > check.cut
 	! ./decode check.cut check.pnm
-	! ./encode smpte.pnm check.cut 8
-	./encode smpte.pnm check.dwt 4096
+	! ./encode check.ppm check.cut 8
+	./encode check.ppm check.dwt 4096
 	./decode check.dwt check.pnm
-	node check.mjs smpte.pnm check.dwt check.pnm 4096 -1
+	node check.mjs check.ppm check.dwt check.pnm 4096 -1
 	./decode check.dwt check.pnm 4800
-	node check.mjs smpte.pnm check.dwt check.pnm 4096 4800
-	rm -f check.dwt check.pnm check.ref check.cut
+	node check.mjs check.ppm check.dwt check.pnm 4096 4800
+	rm -f check.dwt check.pnm check.ppm check.cut
 	@echo "all checks passed"
 
 wasm: dwt.wasm
@@ -38,5 +39,5 @@ dwt.wasm: wasm.c *.h
 	$(CC) $(CFLAGS) $< -o $@
 
 clean:
-	rm -f encode decode dwt.wasm check.dwt check.pnm check.ref check.cut
+	rm -f encode decode dwt.wasm check.dwt check.pnm check.ppm check.cut
 

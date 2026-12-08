@@ -10,22 +10,22 @@ Build and run the self test:
 make check
 ```
 
-Encode the [smpte.pnm](smpte.pnm) [PNM](https://en.wikipedia.org/wiki/Netpbm) picture file into ```encoded.dwt```:
+Decode the [rick.dwt](rick.dwt) file into the [PNM](https://en.wikipedia.org/wiki/Netpbm) picture file ```rick.pnm```:
 
 ```
-./encode smpte.pnm encoded.dwt
+./decode rick.dwt rick.pnm
 ```
 
-Decode ```encoded.dwt``` back to the original picture file ```decoded.pnm```:
+View the ```rick.pnm``` picture file in [feh](https://feh.finalrewind.org/):
 
 ```
-./decode encoded.dwt decoded.pnm
+feh rick.pnm
 ```
 
-View the ```decoded.pnm``` picture file in [feh](https://feh.finalrewind.org/):
+Encode the ```rick.pnm``` picture file into ```encoded.dwt```, which is identical to ```rick.dwt```, as the compression is lossless:
 
 ```
-feh decoded.pnm
+./encode rick.pnm encoded.dwt
 ```
 
 Image width and height must be between ```8``` and ```16384``` pixels, with at most ```33554432``` (2^25) pixels in total, for example ```8192``` x ```4096```.
@@ -36,7 +36,7 @@ Allocate a maximum of ```65536``` bytes of space for compression. If necessary, 
 The capacity must at least hold the header and the root image, the smallest scale of the image, which the decoder needs complete:
 
 ```
-./encode smpte.pnm encoded.dwt 65536
+./encode rick.pnm encoded.dwt 65536
 ```
 
 ### WebAssembly
