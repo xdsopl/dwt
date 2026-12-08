@@ -54,7 +54,7 @@ const bytes = dwt.encode(imageData, { capacity: 65536 });
 const image = dwt.decode(bytes, { maxPixels: 4800 });
 ```
 
-Try it in the browser with the [demo.html](demo.html) page, served for example with:
+Try the [live demo](https://xdsopl.github.io/dwt/) in the browser, or serve the [index.html](index.html) page locally, for example with:
 
 ```
 python3 -m http.server
