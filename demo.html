@@ -132,12 +132,16 @@
 <body>
 <main>
 	<h1>DWT image compression</h1>
-	<p class="lead">Lossless wavelet image compression in WebAssembly. The encoded bytes are ordered by importance, so any prefix decodes to a lower quality image. Drop an image or a .dwt file anywhere on the page.</p>
+	<p class="lead">Lossless wavelet image compression in WebAssembly. The encoded bytes are ordered by importance, so any prefix decodes to a lower quality image. Open or drop an image to encode it, or a .dwt file to decode it.</p>
 	<div class="controls">
-		<label for="file">Image</label>
+		<label>File</label>
 		<div class="row">
-			<input id="file" type="file" accept="image/*,.pnm,.ppm,.pgm,.dwt">
+			<button id="open-image" type="button">Open image …</button>
+			<button id="open-dwt" type="button">Open .dwt …</button>
 			<button id="download" type="button">Download .dwt</button>
+			<span id="file-name" class="hint"></span>
+			<input id="image-file" type="file" accept="image/*,.pnm,.ppm,.pgm" hidden>
+			<input id="dwt-file" type="file" accept=".dwt,application/octet-stream" hidden>
 		</div>
 		<label for="budget">Bytes</label>
 		<div class="row">
@@ -153,7 +157,7 @@
 	<div class="stats" id="stats"></div>
 	<div class="images">
 		<figure>
-			<figcaption>Original</figcaption>
+			<figcaption id="original-caption">Original</figcaption>
 			<canvas id="original"></canvas>
 		</figure>
 		<figure>
@@ -167,7 +171,7 @@ import { load } from './dwt.js';
 
 const $ = (id) => document.getElementById(id);
 const dwt = await load();
-let encoded = null, original = null, name = 'image', encodeTime = null;
+let encoded = null, original = null, name = 'image', encodeTime = null, header = null;
 let busy = false, pending = false, shown = '';
 
 // let the browser paint before blocking it with a long computation
@@ -269,14 +273,15 @@ function update() {
 		$('decoded-caption').textContent = `Decoded ${image.width} × ${image.height}`;
 		const items = [
 			['Size', formatBytes(size)],
-			['Bits per pixel', (8 * size / (original.width * original.height)).toFixed(3)],
+			['Bits per pixel', (8 * size / (header.width * header.height)).toFixed(3)],
 			['Decode time', formatTime(time)],
 		];
 		if (encodeTime !== null)
 			items.unshift(['Encode time', formatTime(encodeTime)]);
 		if (original && image.width == original.width && image.height == original.height) {
 			const value = psnr(original.data, image.data);
-			items.push(['PSNR', value == Infinity ? 'lossless' : `${value.toFixed(2)} dB`]);
+			const label = encodeTime === null ? 'PSNR to whole file' : 'PSNR';
+			items.push([label, value == Infinity ? 'identical' : `${value.toFixed(2)} dB`]);
 		}
 		stats.innerHTML = items.map(([k, v]) => `<div><span>${k}</span> ${v}</div>`).join('');
 	} catch (error) {
@@ -317,18 +322,28 @@ async function openFile(file) {
 	busy = true;
 	try {
 		name = file.name.replace(/\.[^.]*$/, '') || 'image';
+		$('file-name').textContent = file.name;
 		const buf = new Uint8Array(await file.arrayBuffer());
 		encoded = null;
 		encodeTime = null;
 		shown = '';
-		if (/\.dwt$/i.test(file.name)) {
+		// recognize dwt files by their header, whatever their name
+		header = dwt.info(buf);
+		if (header) {
 			stats.textContent = 'Decoding …';
 			await nextFrame();
+			const image = dwt.decode(buf);
 			encoded = buf;
-			const image = dwt.decode(encoded);
 			original = new ImageData(image.data, image.width, image.height);
+			const kind = header.channels == 1 ? 'gray' : 'color';
+			let caption = `Whole file, ${formatBytes(buf.length)}: ${kind} ${image.width} × ${image.height}`;
+			if (image.width != header.width || image.height != header.height)
+				caption += ` of ${header.width} × ${header.height}, too few bytes for full size`;
+			$('original-caption').textContent = caption;
 		} else {
 			original = /\.p[gpn]m$/i.test(file.name) ? parsePnm(buf) : await decodeImageFile(file);
+			header = { width: original.width, height: original.height };
+			$('original-caption').textContent = `Original ${original.width} × ${original.height}`;
 			draw($('original'), original);
 			stats.textContent = `Encoding ${original.width} × ${original.height} …`;
 			await nextFrame();
@@ -346,7 +361,14 @@ async function openFile(file) {
 	requestUpdate();
 }
 
-$('file').addEventListener('change', (event) => event.target.files[0] && openFile(event.target.files[0]));
+for (const kind of ['image', 'dwt']) {
+	$(`open-${kind}`).addEventListener('click', () => $(`${kind}-file`).click());
+	$(`${kind}-file`).addEventListener('change', (event) => {
+		if (event.target.files[0])
+			openFile(event.target.files[0]);
+		event.target.value = '';
+	});
+}
 $('budget').addEventListener('input', requestUpdate);
 $('resolution').addEventListener('change', requestUpdate);
 $('download').addEventListener('click', () => {

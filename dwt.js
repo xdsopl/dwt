@@ -76,6 +76,20 @@ class Codec {
 	}
 
 	/*
+	Return { width, height, channels } from the header of the given bytes,
+	or null if they do not start like a dwt file.
+	*/
+	info(bytes) {
+		if (bytes.length < 6 || bytes[0] != 87 || (bytes[1] != 53 && bytes[1] != 54))
+			return null;
+		const width = (bytes[2] | bytes[3] << 8) + 1;
+		const height = (bytes[4] | bytes[5] << 8) + 1;
+		if (width < 8 || height < 8 || width > 16384 || height > 16384 || width * height > 2 ** 25)
+			return null;
+		return { width, height, channels: bytes[1] == 54 ? 3 : 1 };
+	}
+
+	/*
 	Decode the given bytes and return { width, height, channels, data }
 	with RGBA data, ready for new ImageData(data, width, height).
 	channels is 1 for gray and 3 for color images.
