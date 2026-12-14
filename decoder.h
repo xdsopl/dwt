@@ -329,7 +329,11 @@ end:
 		return 0;
 	}
 	reconstruction(temp, buffers, missing, widths, heights, lengths, levels, channels);
-	inverse_transform(image->buffer, temp, min_len, width, height, width * channels, channels);
+	// only the root image has no levels to undo
+	if (levels)
+		inverse_transform(image->buffer, temp, min_len, width, height, width * channels, channels);
+	else
+		memcpy(image->buffer, temp, sizeof(int) * channels * total);
 	for (int chan = 0; chan < channels; ++chan)
 		free(buffers[chan]);
 	free(temp);
